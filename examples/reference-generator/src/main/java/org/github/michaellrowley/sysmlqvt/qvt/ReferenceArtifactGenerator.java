@@ -55,6 +55,8 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
                     + "([A-Za-z_][A-Za-z0-9_]*"
                     + "(?:::[A-Za-z_][A-Za-z0-9_]*)*)"
             );
+        private static final Pattern SNAPSHOT_FIELD =
+            Pattern.compile("\\bsnapshot\\.([A-Za-z_][A-Za-z0-9_]*)\\b");
         private static final Pattern SYSML_TYPE_REFERENCE =
             Pattern.compile(
                 "[A-Za-z_][A-Za-z0-9_]*"
@@ -91,14 +93,19 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
             }
             EObject machine = operation.entity();
             if (machine == null) {
+                List<String> transitions =
+                    inputLines(operation.property("transitionRules"));
+                List<String> snapshotFields = inferSnapshotParameters(
+                    String.join("\n", transitions)
+                );
                 new CppStateMachineEmitter().generate(
                     operation.property("language"),
                     "Generated.hpp",
                     operation.id(),
                     operation.property("entrypointState"),
-                    inputLines(operation.property("inputParameters")),
+                    snapshotFields,
                     inputLines(operation.property("outputStates")),
-                    inputLines(operation.property("transitionRules"))
+                    stripSnapshotReferences(transitions)
                 );
                 return;
             }
@@ -113,11 +120,17 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
                 );
             }
 
-            List<String> inputs = list(machine, "inputs").stream()
-                .map(input -> string(input, "name") + ":"
-                    + string(input, "type"))
-                .map(input -> resolveCppInputParameter(workspace, input))
+            List<EObject> machineTransitions = list(machine, "transitions");
+            List<String> expressions = machineTransitions.stream()
+                .flatMap(transition -> java.util.stream.Stream.concat(
+                    java.util.stream.Stream.of(string(transition, "guard")),
+                    list(transition, "assignments").stream()
+                        .map(assignment -> string(assignment, "value"))
+                ))
                 .toList();
+            List<String> snapshotFields = inferSnapshotParameters(
+                String.join("\n", expressions)
+            );
             List<String> states = list(machine, "states").stream()
                 .map(state -> string(state, "name"))
                 .toList();
@@ -131,16 +144,20 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
                         ))
                     .toList();
             List<CppStateMachineEmitter.Transition> transitions =
-                list(machine, "transitions").stream()
+                machineTransitions.stream()
                     .map(transition -> new CppStateMachineEmitter.Transition(
                         referenceName(transition, "sourceState"),
                         referenceName(transition, "targetState"),
-                        string(transition, "guard"),
+                        stripSnapshotReferences(
+                            string(transition, "guard")
+                        ),
                         list(transition, "assignments").stream()
                             .map(assignment ->
                                 new CppStateMachineEmitter.Assignment(
                                     referenceName(assignment, "variableRef"),
-                                    string(assignment, "value")
+                                    stripSnapshotReferences(
+                                        string(assignment, "value")
+                                    )
                                 ))
                             .toList()
                     ))
@@ -150,14 +167,96 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
                 "Generated.hpp",
                 string(machine, "id"),
                 referenceName(machine, "entrypointState"),
-                inputs,
+                snapshotFields,
                 states,
                 variables,
                 transitions
             );
         }
 
-        private static String resolveCppInputParameter(
+        private List<String> inferSnapshotParameters(String expressions) {
+            List<String> parameters = new ArrayList<>();
+            for (Map.Entry<String, String> field
+                : referencedSnapshotFieldTypes(
+                    expressions,
+                    list(workspace, "entities")
+                ).entrySet()) {
+                parameters.add(resolveCppSnapshotField(
+                    workspace,
+                    field.getKey() + ":" + field.getValue()
+                ));
+            }
+            return List.copyOf(parameters);
+        }
+
+        private static Map<String, String> referencedSnapshotFieldTypes(
+            String expressions,
+            Iterable<EObject> workspaceEntities
+        ) {
+            Map<String, String> schemaTypes = new LinkedHashMap<>();
+            for (EObject entity : workspaceEntities) {
+                String kind = string(entity, "kind");
+                if (!"REQUIREMENT".equals(kind)
+                    && !"CONSTRAINT".equals(kind)) {
+                    continue;
+                }
+                String declarations = string(entity, "constraintVariables");
+                if (declarations == null || declarations.isBlank()) {
+                    continue;
+                }
+                for (String declaration : declarations.split(",", -1)) {
+                    Matcher matcher = CONSTRAINT_VARIABLE.matcher(
+                        declaration.trim()
+                    );
+                    if (!matcher.matches()) {
+                        continue;
+                    }
+                    String name = matcher.group(1);
+                    String type = matcher.group(2);
+                    String previous = schemaTypes.putIfAbsent(name, type);
+                    if (previous != null && !previous.equals(type)) {
+                        throw new IllegalArgumentException(
+                            "Conflicting snapshot field types for " + name
+                        );
+                    }
+                }
+            }
+
+            Set<String> referencedFields = new LinkedHashSet<>();
+            Matcher reference = SNAPSHOT_FIELD.matcher(expressions);
+            while (reference.find()) {
+                referencedFields.add(reference.group(1));
+            }
+            Map<String, String> resolved = new LinkedHashMap<>();
+            for (Map.Entry<String, String> field : schemaTypes.entrySet()) {
+                if (referencedFields.remove(field.getKey())) {
+                    resolved.put(field.getKey(), field.getValue());
+                }
+            }
+            if (!referencedFields.isEmpty()) {
+                throw new IllegalArgumentException(
+                    "Unresolved snapshot field reference: snapshot."
+                        + referencedFields.iterator().next()
+                );
+            }
+            return resolved;
+        }
+
+        private static List<String> stripSnapshotReferences(
+            List<String> expressions
+        ) {
+            return expressions.stream()
+                .map(Generation::stripSnapshotReferences)
+                .toList();
+        }
+
+        private static String stripSnapshotReferences(String expression) {
+            return SNAPSHOT_FIELD.matcher(
+                expression == null ? "" : expression
+            ).replaceAll("$1");
+        }
+
+        private static String resolveCppSnapshotField(
             EObject workspace,
             String declaration
         ) {
@@ -167,10 +266,10 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
             }
             String type = parts[1].trim();
             return parts[0].trim() + ":"
-                + resolveCppInputType(workspace, type, new HashSet<>());
+                + resolveCppSnapshotType(workspace, type, new HashSet<>());
         }
 
-        private static String resolveCppInputType(
+        private static String resolveCppSnapshotType(
             EObject workspace,
             String typeName,
             Set<String> visited
@@ -203,7 +302,7 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
                             + " references a non-data-type base"
                     );
                 }
-                return resolveCppInputType(
+                return resolveCppSnapshotType(
                     workspace,
                     string(baseTypeRef, "name"),
                     visited
@@ -212,7 +311,7 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
             String baseType = string(dataType, "baseType");
             return baseType == null || baseType.isBlank()
                 ? type
-                : resolveCppInputType(workspace, baseType, visited);
+                : resolveCppSnapshotType(workspace, baseType, visited);
         }
 
         private static EObject findDataType(
@@ -235,7 +334,7 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
                 }
                 if (match != null) {
                     throw new IllegalArgumentException(
-                        "Ambiguous data type for state machine input: "
+                        "Ambiguous data type for snapshot field: "
                             + typeName
                     );
                 }
@@ -686,7 +785,10 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
                     String sourceId = string(entity, "id");
                     String sourceActivityId = activityId(entity);
                     String sourceName = declarationNamesById.get(sourceId);
-                    for (String typeName : sysmlTypeReferences(entity)) {
+                    for (String typeName : sysmlTypeReferences(
+                        entity,
+                        currentEntities
+                    )) {
                         EObject target = dataTypesByName.get(typeName);
                         String targetActivityId = target == null
                             ? outputTypeActivitiesByName.get(typeName)
@@ -1269,14 +1371,17 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
 
         private void writeStateMachineCpp(EObject machine, String id)
             throws IOException {
-            List<String> inputs = list(machine, "inputs").stream()
-                .map(input -> string(input, "name") + ":"
-                    + string(input, "type"))
-                .map(input -> resolveCppInputParameter(
-                    workspace,
-                    input
+            List<EObject> machineTransitions = list(machine, "transitions");
+            List<String> expressions = machineTransitions.stream()
+                .flatMap(transition -> java.util.stream.Stream.concat(
+                    java.util.stream.Stream.of(string(transition, "guard")),
+                    list(transition, "assignments").stream()
+                        .map(assignment -> string(assignment, "value"))
                 ))
                 .toList();
+            List<String> snapshotFields = inferSnapshotParameters(
+                String.join("\n", expressions)
+            );
             List<String> states = list(machine, "states").stream()
                 .map(state -> string(state, "name"))
                 .toList();
@@ -1290,16 +1395,20 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
                         ))
                     .toList();
             List<CppStateMachineEmitter.Transition> transitions =
-                list(machine, "transitions").stream()
+                machineTransitions.stream()
                     .map(transition -> new CppStateMachineEmitter.Transition(
                         referenceName(transition, "sourceState"),
                         referenceName(transition, "targetState"),
-                        string(transition, "guard"),
+                        stripSnapshotReferences(
+                            string(transition, "guard")
+                        ),
                         list(transition, "assignments").stream()
                             .map(assignment ->
                                 new CppStateMachineEmitter.Assignment(
                                     referenceName(assignment, "variableRef"),
-                                    string(assignment, "value")
+                                    stripSnapshotReferences(
+                                        string(assignment, "value")
+                                    )
                                 ))
                             .toList()
                     ))
@@ -1314,7 +1423,7 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
                     safeFileName(id) + ".hpp",
                     id,
                     referenceName(machine, "entrypointState"),
-                    inputs,
+                    snapshotFields,
                     states,
                     variables,
                     transitions
@@ -3725,18 +3834,29 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
             Map<String, String> declarationNamesById,
             Map<String, EObject> currentEntitiesById
         ) {
-            for (EObject input : list(entity, "inputs")) {
+            List<EObject> transitions = list(entity, "transitions");
+            String expressions = transitions.stream()
+                .flatMap(transition -> java.util.stream.Stream.concat(
+                    java.util.stream.Stream.of(string(transition, "guard")),
+                    list(transition, "assignments").stream()
+                        .map(assignment -> string(assignment, "value"))
+                ))
+                .collect(java.util.stream.Collectors.joining("\n"));
+            for (Map.Entry<String, String> field
+                : referencedSnapshotFieldTypes(
+                    expressions,
+                    currentEntitiesById.values()
+                ).entrySet()) {
                 body.append("    in attribute ")
-                    .append(sysmlAttributeName(string(input, "name")))
+                    .append(sysmlAttributeName(field.getKey()))
                     .append(" : ")
                     .append(requireSysmlTypeReference(
-                        string(input, "type"),
-                        "state-machine input",
+                        field.getValue(),
+                        "snapshot field",
                         string(entity, "id")
                     ))
                     .append(";\n");
             }
-
             String outputType = stateMachineOutputTypeName(
                 entity,
                 declarationNamesById,
@@ -3807,7 +3927,9 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
                     );
                 String guard = string(transition, "guard");
                 if (guard != null && !guard.isBlank()) {
-                    body.append(" if ").append(guard);
+                    body.append(" if ").append(
+                        stripSnapshotReferences(guard)
+                    );
                 }
                 body.append(" then ")
                     .append(
@@ -3837,7 +3959,9 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
                 String source = sysmlIdentifier(
                     referenceName(transition, "sourceState")
                 );
-                String guard = string(transition, "guard");
+                String guard = stripSnapshotReferences(
+                    string(transition, "guard")
+                );
                 if (guard == null || guard.isBlank()) {
                     unguardedSources.add(source);
                 } else if (!unguardedSources.contains(source)) {
@@ -4203,7 +4327,10 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
             );
         }
 
-        private static List<String> sysmlTypeReferences(EObject entity) {
+        private static List<String> sysmlTypeReferences(
+            EObject entity,
+            Iterable<EObject> workspaceEntities
+        ) {
             List<String> types = new ArrayList<>();
             String kind = string(entity, "kind");
             if ("DATA_TYPE".equals(kind)) {
@@ -4242,12 +4369,6 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
                 }
             }
 
-            if ("StateMachine".equals(entity.eClass().getName())) {
-                for (EObject input : list(entity, "inputs")) {
-                    addTypeReference(types, string(input, "type"));
-                }
-            }
-
             if ("REQUIREMENT".equals(kind) || "CONSTRAINT".equals(kind)) {
                 String variables = string(entity, "constraintVariables");
                 if (variables != null && !variables.isBlank()) {
@@ -4259,6 +4380,24 @@ public final class ReferenceArtifactGenerator implements LifecycleArtifactGenera
                         }
                     }
                 }
+            }
+            if ("StateMachine".equals(entity.eClass().getName())) {
+                List<String> expressions = list(entity, "transitions")
+                    .stream()
+                    .flatMap(transition -> java.util.stream.Stream.concat(
+                        java.util.stream.Stream.of(
+                            string(transition, "guard")
+                        ),
+                        list(transition, "assignments").stream()
+                            .map(assignment ->
+                                string(assignment, "value")
+                            )
+                    ))
+                    .toList();
+                referencedSnapshotFieldTypes(
+                    String.join("\n", expressions),
+                    workspaceEntities
+                ).values().forEach(type -> addTypeReference(types, type));
             }
             return types;
         }

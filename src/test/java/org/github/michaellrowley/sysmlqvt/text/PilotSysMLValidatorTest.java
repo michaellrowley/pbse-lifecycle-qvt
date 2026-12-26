@@ -690,6 +690,20 @@ package 'Lifecycle Behavior' {
                             4
                         ),
                         new LifecycleOperation(
+                            "CREATE",
+                            "CONSTRAINT",
+                            "CONSTRAINT-REQUESTED-POWER",
+                            null,
+                            "Requested power snapshot field",
+                            Map.of(
+                                "constraint",
+                                "requestedPower > 0.0",
+                                "constraint_variables",
+                                "requestedPower:Real"
+                            ),
+                            5
+                        ),
+                        new LifecycleOperation(
                             "IMPLEMENT_STATE_MACHINE",
                             "CPP_IMPLEMENTATION",
                             "CPP-THERMAL-CONTROLLER",
@@ -697,13 +711,12 @@ package 'Lifecycle Behavior' {
                             "ThermalController",
                             Map.of(
                                 "language", "c++20",
-                                "inputParameters", "requestedPower:Real",
                                 "entrypointState", "OFF",
                                 "outputStates", "OFF\nON",
                                 "transitionRules",
-                                "OFF -> ON when requestedPower > 0.0"
+                                "OFF -> ON when snapshot.requestedPower > 0.0"
                             ),
-                            5
+                            6
                         ),
                         new LifecycleOperation(
                             "CREATE",
@@ -1168,7 +1181,10 @@ package 'Lifecycle Behavior' {
                         "REQ-SATISFACTION",
                         null,
                         "Thermal requirement",
-                        Map.of(),
+                        Map.of(
+                            "constraint", "command > 0",
+                            "constraint_variables", "command:Real"
+                        ),
                         3
                     ),
                     new LifecycleOperation(
@@ -1193,9 +1209,8 @@ package 'Lifecycle Behavior' {
                             "behavior", "BEHAVIOR-SATISFACTION",
                             "language", "c++20",
                             "entrypointState", "IDLE",
-                            "inputParameters", "command:Real",
                             "outputStates", "IDLE\nRUNNING",
-                            "transitionRules", "IDLE -> RUNNING when command > 0"
+                            "transitionRules", "IDLE -> RUNNING when snapshot.command > 0"
                         ),
                         5
                     )
@@ -1252,7 +1267,10 @@ package 'Lifecycle Behavior' {
                         "REQ-VERIFY",
                         null,
                         "Verification requirement",
-                        Map.of(),
+                        Map.of(
+                            "constraint", "command > 0",
+                            "constraint_variables", "command:Real"
+                        ),
                         1
                     ),
                     new LifecycleOperation(
@@ -1273,9 +1291,8 @@ package 'Lifecycle Behavior' {
                         Map.of(
                             "language", "c++20",
                             "entrypointState", "IDLE",
-                            "inputParameters", "command:Real",
                             "outputStates", "IDLE\nRUNNING",
-                            "transitionRules", "IDLE -> RUNNING when command > 0"
+                            "transitionRules", "IDLE -> RUNNING when snapshot.command > 0"
                         ),
                         3
                     ),
@@ -1543,12 +1560,11 @@ package 'Lifecycle Behavior' {
                         "ThermalStateMachine",
                         Map.of(
                             "language", "c++20",
-                            "inputParameters", "target:Real",
                             "entrypointState", "OFF",
                             "fallbackState", "SAFE_OFF",
                             "outputStates", "OFF\nON\nSAFE_OFF",
                             "transitionRules",
-                                "OFF -> ON when target > 0.0"
+                                "OFF -> ON when snapshot.thermalValue > 0.0"
                         ),
                         5
                     )
@@ -1597,19 +1613,19 @@ package 'Lifecycle Behavior' {
         assertTrue(requirements.contains(
             "private import 'Lifecycle Subsystem Detailed Design'::*;"));
         assertTrue(implementation.contains(
-            "in attribute target : Real;"));
+            "in attribute thermalValue : ThermalValue;"));
         assertTrue(implementation.contains(
             "out attribute result : StateMachineThermalValueState;"));
         assertFalse(implementation.contains("setThermalValue"));
         assertTrue(implementation.contains(
-            "transition first OFF if not (target > 0.0) "
+            "transition first OFF if not (thermalValue > 0.0) "
                 + "then SAFE_OFF;"));
         assertTrue(implementation.contains(
             "transition first ON then SAFE_OFF;"));
         assertFalse(implementation.contains(
             "enum def ThermalCommand"));
         assertTrue(cppHeader.contains(
-            "StateMachineThermalValueState step(double target);"));
+            "StateMachineThermalValueState step(double thermalValue);"));
         assertTrue(cppSource.contains("return state_;"));
         assertFalse(cppSource.contains(
             "state_ = ThermalCommand::SAFE_OFF;"));

@@ -445,7 +445,26 @@ final class LifecycleXmiMigration {
             );
             machine.removeAttribute("initialState");
         }
-        List<Element> legacyInputs = children(machine, "inputParameters");
+        List<Element> legacyInputDeclarations =
+            children(machine, "inputParameters");
+        List<Element> legacyInputs = children(machine, "inputs");
+        Map<String, String> snapshotFields = new LinkedHashMap<>();
+        for (Element input : legacyInputs) {
+            addLegacySnapshotField(snapshotFields, input.getAttribute("name"));
+        }
+        for (Element declaration : legacyInputDeclarations) {
+            String text = declaration.getTextContent().trim();
+            int separator = text.indexOf(':');
+            if (separator <= 0 || separator == text.length() - 1) {
+                throw new IllegalStateException(
+                    "Invalid legacy state-machine input " + text
+                );
+            }
+            addLegacySnapshotField(
+                snapshotFields,
+                text.substring(0, separator).trim()
+            );
+        }
         List<Element> legacyOutputs = children(machine, "outputStates");
         List<Element> legacyRules = children(machine, "transitionRules");
         List<TransitionRule> parsedRules = legacyRules.stream()
@@ -493,28 +512,6 @@ final class LifecycleXmiMigration {
             statesByName.put(name, state);
         }
 
-        if (children(machine, "inputs").isEmpty()) {
-            for (Element legacyInput : legacyInputs) {
-                String declaration = legacyInput.getTextContent().trim();
-                int separator = declaration.indexOf(':');
-                if (separator <= 0 || separator == declaration.length() - 1) {
-                    throw new IllegalStateException(
-                        "Invalid legacy state-machine input " + declaration
-                    );
-                }
-                Element input = document.createElement("inputs");
-                input.setAttribute(
-                    "name",
-                    declaration.substring(0, separator).trim()
-                );
-                input.setAttribute(
-                    "type",
-                    declaration.substring(separator + 1).trim()
-                );
-                insertBeforeStates(machine, input);
-            }
-        }
-
         List<Element> transitions = children(machine, "transitions");
         if (transitions.isEmpty()) {
             for (TransitionRule rule : parsedRules) {
@@ -533,6 +530,24 @@ final class LifecycleXmiMigration {
             transitions = children(machine, "transitions");
         }
         for (Element transition : transitions) {
+            if (!snapshotFields.isEmpty()) {
+                transition.setAttribute(
+                    "guard",
+                    qualifyLegacySnapshotReferences(
+                        transition.getAttribute("guard"),
+                        snapshotFields
+                    )
+                );
+                for (Element assignment : children(transition, "assignments")) {
+                    assignment.setAttribute(
+                        "value",
+                        qualifyLegacySnapshotReferences(
+                            assignment.getAttribute("value"),
+                            snapshotFields
+                        )
+                    );
+                }
+            }
             convertStateReference(
                 transition,
                 "sourceState",
@@ -549,9 +564,73 @@ final class LifecycleXmiMigration {
         convertStateReference(machine, "entrypointState", statesByName, root);
         convertStateReference(machine, "fallbackState", statesByName, root);
 
-        for (Element oldFeature : concat(legacyInputs, legacyOutputs, legacyRules)) {
+        for (Element oldFeature : concat(
+            legacyInputs,
+            legacyInputDeclarations,
+            legacyOutputs,
+            legacyRules
+        )) {
             machine.removeChild(oldFeature);
         }
+    }
+
+    private static void addLegacySnapshotField(
+        Map<String, String> snapshotFields,
+        String name
+    ) {
+        String field = name == null ? "" : name.trim();
+        if (field.matches("[A-Za-z_][A-Za-z_0-9]*")) {
+            snapshotFields.put(field, "snapshot." + field);
+        }
+    }
+
+    private static String qualifyLegacySnapshotReferences(
+        String expression,
+        Map<String, String> snapshotFields
+    ) {
+        StringBuilder migrated = new StringBuilder();
+        char quote = 0;
+        boolean escaped = false;
+        for (int index = 0; index < expression.length();) {
+            char current = expression.charAt(index);
+            if (quote != 0) {
+                migrated.append(current);
+                if (escaped) {
+                    escaped = false;
+                } else if (current == '\\') {
+                    escaped = true;
+                } else if (current == quote) {
+                    quote = 0;
+                }
+                index++;
+                continue;
+            }
+            if (current == '\'' || current == '"') {
+                quote = current;
+                migrated.append(current);
+                index++;
+                continue;
+            }
+            if (Character.isLetter(current) || current == '_') {
+                int end = index + 1;
+                while (end < expression.length()
+                    && (Character.isLetterOrDigit(expression.charAt(end))
+                        || expression.charAt(end) == '_')) {
+                    end++;
+                }
+                String name = expression.substring(index, end);
+                boolean alreadyQualified = index > 0
+                    && expression.charAt(index - 1) == '.';
+                migrated.append(alreadyQualified
+                    ? name
+                    : snapshotFields.getOrDefault(name, name));
+                index = end;
+                continue;
+            }
+            migrated.append(current);
+            index++;
+        }
+        return migrated.toString();
     }
 
     private static void migrateCppArtifact(
@@ -710,15 +789,6 @@ final class LifecycleXmiMigration {
         String name = value == null ? "" : value.trim();
         if (!name.isEmpty() && !isUriReference(name)) {
             names.add(name);
-        }
-    }
-
-    private static void insertBeforeStates(Element machine, Element input) {
-        Element firstState = firstChild(machine, "states");
-        if (firstState == null) {
-            machine.appendChild(input);
-        } else {
-            machine.insertBefore(input, firstState);
         }
     }
 

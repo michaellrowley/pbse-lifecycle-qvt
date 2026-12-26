@@ -93,7 +93,6 @@ public final class LifecycleEcoreMetamodel {
         EClass cppArtifact = clazz(pkg, "CppArtifact");
         EClass requirement = clazz(pkg, "Requirement");
         EClass stateMachine = clazz(pkg, "StateMachine");
-        EClass stateMachineInput = clazz(pkg, "StateMachineInput");
         EClass stateMachineState = clazz(pkg, "StateMachineState");
         EClass stateMachineVariable = clazz(pkg, "StateMachineVariable");
         EClass stateMachineTransition =
@@ -216,13 +215,10 @@ public final class LifecycleEcoreMetamodel {
 
         reference(stateMachine, "entrypointState", stateMachineState, false, 1);
         reference(stateMachine, "fallbackState", stateMachineState, false, 1);
-        reference(stateMachine, "inputs", stateMachineInput, true);
         reference(stateMachine, "variables", stateMachineVariable, true);
         reference(stateMachine, "states", stateMachineState, true);
         reference(stateMachine, "transitions", stateMachineTransition, true);
 
-        string(stateMachineInput, "name");
-        string(stateMachineInput, "type");
         string(stateMachineState, "name");
         requiredString(stateMachineVariable, "name");
         enumerationAttribute(

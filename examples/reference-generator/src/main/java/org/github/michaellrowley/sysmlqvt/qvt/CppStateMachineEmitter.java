@@ -62,7 +62,7 @@ public final class CppStateMachineEmitter {
         String headerName,
         String machineId,
         String entrypointState,
-        List<String> inputParameters,
+        List<String> snapshotFields,
         List<String> states,
         List<String> transitionRules
     ) {
@@ -87,7 +87,7 @@ public final class CppStateMachineEmitter {
             headerName,
             machineId,
             entrypointState,
-            inputParameters,
+            snapshotFields,
             states,
             List.of(),
             transitions
@@ -99,7 +99,7 @@ public final class CppStateMachineEmitter {
         String headerName,
         String machineId,
         String entrypointState,
-        List<String> inputParameters,
+        List<String> snapshotFields,
         List<String> states,
         List<VariableDeclaration> variables,
         List<Transition> transitions
@@ -114,43 +114,44 @@ public final class CppStateMachineEmitter {
         String machineClass = typePrefix + "Machine";
         String functionName = "step";
 
-        Map<String, ValueType> inputs = new HashMap<>();
+        Map<String, ValueType> snapshotFieldTypes = new HashMap<>();
         Set<String> declaredNames = new HashSet<>();
         List<String> declarations = new ArrayList<>();
-        for (String parameter : inputParameters) {
+        for (String parameter : snapshotFields) {
             String[] parts = parameter.split(":", -1);
             if (parts.length != 2) {
                 throw new IllegalArgumentException(
-                    "Invalid state machine input: " + parameter
+                    "Invalid typed snapshot field: " + parameter
                 );
             }
             String name = parts[0].trim();
-            requireIdentifier(name, "input name");
+            requireIdentifier(name, "snapshot field name");
             if (!declaredNames.add(name)) {
                 throw new IllegalArgumentException(
-                    "Duplicate state machine input: " + name
+                    "Duplicate snapshot field: " + name
                 );
             }
             ValueType type = switch (parts[1].trim()) {
                 case "Real" -> ValueType.REAL;
                 case "Boolean" -> ValueType.BOOLEAN;
                 default -> throw new IllegalArgumentException(
-                    "Unsupported input type: " + parts[1]
+                    "Unsupported snapshot field type: " + parts[1]
                 );
             };
-            inputs.put(name, type);
+            snapshotFieldTypes.put(name, type);
             declarations.add(
                 (type == ValueType.REAL ? "double " : "bool ") + name
             );
         }
 
-        Map<String, ValueType> expressionValues = new HashMap<>(inputs);
+        Map<String, ValueType> expressionValues =
+            new HashMap<>(snapshotFieldTypes);
         Set<String> variableNames = new HashSet<>();
         for (VariableDeclaration variable : variables) {
             requireIdentifier(variable.name(), "variable name");
             if (!declaredNames.add(variable.name())) {
                 throw new IllegalArgumentException(
-                    "Duplicate state machine input or variable: "
+                    "Duplicate snapshot field or state variable: "
                         + variable.name()
                 );
             }
@@ -160,12 +161,6 @@ public final class CppStateMachineEmitter {
             variableNames.add(variable.name());
         }
         String temporaryPrefix = temporaryPrefix(declaredNames);
-
-        if (inputs.isEmpty()) {
-            throw new IllegalArgumentException(
-                "State machine requires at least one input"
-            );
-        }
 
         Set<String> declaredStates = new HashSet<>();
         for (String state : states) {
@@ -232,7 +227,7 @@ public final class CppStateMachineEmitter {
                 ValueType variableType =
                     expressionValues.get(assignment.variable());
                 if (variableType == null
-                    || inputs.containsKey(assignment.variable())) {
+                    || snapshotFieldTypes.containsKey(assignment.variable())) {
                     throw new IllegalArgumentException(
                         "Unknown state machine variable in assignment: "
                             + assignment.variable()
@@ -411,16 +406,16 @@ public final class CppStateMachineEmitter {
 
     private static final class ExpressionParser {
         private final List<String> tokens = new ArrayList<>();
-        private final Map<String, ValueType> inputs;
+        private final Map<String, ValueType> snapshotFieldTypes;
         private final Set<String> variables;
         private int index;
 
         ExpressionParser(
             String expression,
-            Map<String, ValueType> inputs,
+            Map<String, ValueType> snapshotFieldTypes,
             Set<String> variables
         ) {
-            this.inputs = inputs;
+            this.snapshotFieldTypes = snapshotFieldTypes;
             this.variables = variables;
             Matcher matcher = TOKEN.matcher(expression);
             int position = 0;
@@ -558,10 +553,10 @@ public final class CppStateMachineEmitter {
             if (token.equals("true") || token.equals("false")) {
                 return new Expr(token, ValueType.BOOLEAN);
             }
-            ValueType type = inputs.get(token);
+            ValueType type = snapshotFieldTypes.get(token);
             if (type == null) {
                 throw new IllegalArgumentException(
-                    "Unknown input or state variable in transition expression: "
+                    "Unknown snapshot field or state variable in expression: "
                         + token
                 );
             }

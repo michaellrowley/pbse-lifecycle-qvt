@@ -33,13 +33,15 @@ transitions and entry/fallback states therefore point to their
 `StateMachineState` objects, not state-name strings.
 The entrypoint is the state machine's `entrypointState` reference; it is not a
 separate lifecycle entity. The reference C++ generator derives its state type
-and `step` signature from the machine ID, typed inputs, and states rather than
-accepting a signature string.
+from the machine ID and states. It infers snapshot fields from expression
+references and resolves their types from workspace constraint declarations.
 
 When loading older `lifecycle.xmi` files, legacy ID-valued entity links,
 operation links, and state-name endpoints are migrated to direct references
-in memory. Saving the workspace writes the current reference-based format;
-unknown or inactive legacy targets are rejected.
+in memory. Legacy state-machine input declarations are removed and their
+expression references are migrated to `snapshot.fieldName`. Saving the
+workspace writes the current reference-based format; unknown or inactive
+legacy targets are rejected.
 
 ## Authoring with QVT-O
 
@@ -61,7 +63,6 @@ revisions and mutation policy.
 State machines are composed through their own typed mappings:
 
 - `createStateMachine` and `updateStateMachine` create machine requests.
-- `newStateMachineInput` creates a typed input declaration.
 - `newStateMachineVariable` creates a machine-scoped variable declaration
   with a `Real` or `Boolean` type and an initial value.
 - `newStateMachineState` creates an individual state.
@@ -74,9 +75,11 @@ State machines are composed through their own typed mappings:
 - `readStateMachine` and `deleteStateMachine` map to request/delete operations.
 
 `examples/battery_lifecycle.qvto` shows these mappings in use. It constructs a
-`StateMachine` request, adds its inputs, states, and transitions, then submits
-it to the software-implementation QVT-O operations. Other lifecycle entities
-can be built with the same typed CRUD pattern.
+`StateMachine` request, adds its states and transitions, then submits it to the
+software-implementation QVT-O operations. Snapshot values are referenced at
+the point of use as `snapshot.fieldName`; their types are resolved from the
+workspace's constraint declarations. Other lifecycle entities can be built
+with the same typed CRUD pattern.
 
 Concerns, stakeholder needs, CONOPS, and requirements store their `statement`
 as text, including line breaks. An update that omits `statement` keeps the
@@ -107,11 +110,12 @@ on Behavior and accept `requirementRef` when reading older files.
 State-machine variables are scoped to one machine. Their `type` is the
 `StateMachineValueType` enum (`Real` or `Boolean`), and `initialValue` stores
 the corresponding literal as text (`Real`: numeric text; `Boolean`: `true` or
-`false`). Variable names must be distinct from each other and from input names.
-A transition guard can refer to an input value or the current value of a
-declared variable by name. When a transition is enabled, all of its assignment
-expressions are evaluated against the pre-transition inputs and variable
-values, and each expression must produce its target variable's type; their
+`false`). A transition guard can refer to a typed snapshot field using
+`snapshot.fieldName` or to the current value of a declared variable by name.
+Snapshot field types are resolved from workspace constraint declarations.
+When a transition is enabled, all of its assignment expressions are evaluated
+against the pre-transition snapshot and variable values, and each expression
+must produce its target variable's type; their
 results are then committed simultaneously with the state change. Thus one
 assignment cannot observe another assignment from the same transition. A
 transition must not assign the same variable more than once. If no transition
@@ -123,14 +127,15 @@ is taken, variable values remain unchanged.
 for a built-in or qualified SysML type, or `base_type_ref` to specialize
 another lifecycle data type; the latter is an entity ID at the script
 boundary and a direct EReference in the persisted model. Do not set both.
-Action signatures, constraint variables, and state-machine inputs can use
-the generated data type name, with cross-activity imports generated as needed.
+Action signatures and constraint variables can use the generated data type
+name, with cross-activity imports generated as needed. State-machine snapshot
+references resolve through those constraint variables.
 
 State-machine `outputType` continues to name the C++ enum. Set
 `output_type_ref` to bind the SysML `result` attribute to a lifecycle data
 type without conflating that type with the C++ enum. For C++ guard evaluation,
-custom state-machine input types resolve through their base types to `Real`
-or `Boolean`; other C++ input representations remain unsupported.
+custom snapshot field types resolve through their base types to `Real` or
+`Boolean`; other C++ snapshot representations remain unsupported.
 
 ## SysML architecture composition
 
@@ -347,16 +352,17 @@ than silently dropping the trace.
 
 ## Stateful C++ generation
 
-`StateMachine` is a `LifecycleEntity` subtype with typed input, state, and
-transition children. It requires an `entrypointState` reference to one of its
-states. Every transition names a source state, target state, and Boolean
-guard; wildcard-source rules are not accepted. The C++20 emitter derives the
-state enum and machine class names from the machine ID, and builds the
-`step(inputs...) -> State` signature from the typed inputs and states. On each
-call it evaluates transitions from the current state in order; if none match,
-the machine remains in its current state.
+`StateMachine` is a `LifecycleEntity` subtype with typed state and transition
+children. It requires an `entrypointState` reference to one of its states.
+Every transition names a source state, target state, and Boolean guard;
+wildcard-source rules are not accepted. Snapshot fields appear only where
+expressions reference them. The C++20 emitter derives the state enum and
+machine class names from the machine ID and generates a `step` signature from
+the snapshot fields it finds in guards and assignments. On each call it
+evaluates transitions from the current state in order; if none match, the
+machine remains in its current state.
 
-Guards support declared `Real` and `Boolean` inputs, arithmetic, comparisons,
+Guards support typed `snapshot.fieldName` references, arithmetic, comparisons,
 parentheses, and Boolean operators. Arbitrary C/C++ source is not accepted or
 embedded in QVT-O.
 
@@ -391,12 +397,11 @@ command. Its state-machine syntax is also stateful:
 
 ```text
 state_machine SM-HEATER for BEH-HEATER in c++20 {
-    input temperatureC : Real
     state HEAT
     state HOLD
     entrypoint HOLD
-    transition HOLD -> HEAT when temperatureC < 24.0
-    transition HEAT -> HOLD when temperatureC >= 24.0
+    transition HOLD -> HEAT when snapshot.temperatureC < 24.0
+    transition HEAT -> HOLD when snapshot.temperatureC >= 24.0
 }
 ```
 

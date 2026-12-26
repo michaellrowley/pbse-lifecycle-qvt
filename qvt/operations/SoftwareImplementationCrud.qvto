@@ -2,11 +2,6 @@ modeltype LIFECYCLE uses lifecycle('urn:qvt:lifecycle');
 
 transformation SoftwareImplementationCrud(inout lifecycle : LIFECYCLE);
 
-mapping StateMachineInput::copyStateMachineInput() : StateMachineInput {
-  name := self.name;
-  type := self.type;
-}
-
 mapping StateMachineState::copyStateMachineState() : StateMachineState {
   name := self.name;
 }
@@ -42,8 +37,6 @@ mapping LifecycleRequest::implementStateMachine() : StateMachine {
     .entrypointState.map copyStateMachineState();
   fallbackState := self.entity.oclAsType(StateMachine)
     .fallbackState.map copyStateMachineState();
-  inputs += self.entity.oclAsType(StateMachine).inputs
-    ->map copyStateMachineInput();
   variables += self.entity.oclAsType(StateMachine).variables
     ->map copyStateMachineVariable();
   states += self.entity.oclAsType(StateMachine).states
@@ -132,11 +125,6 @@ mapping StateMachine::updateStateMachineEntity(
     then self.fallbackState.map copyStateMachineState()
     else txn.entity.oclAsType(StateMachine)
       .fallbackState.map copyStateMachineState() endif;
-  inputs += (if txn.entity = null
-      or txn.entity.oclAsType(StateMachine).inputs->isEmpty()
-    then self.inputs->map copyStateMachineInput()
-    else txn.entity.oclAsType(StateMachine).inputs
-      ->map copyStateMachineInput() endif);
   variables += (if txn.entity = null
       or txn.entity.oclAsType(StateMachine).variables->isEmpty()
     then self.variables->map copyStateMachineVariable()
@@ -165,7 +153,6 @@ mapping StateMachine::deleteStateMachineEntity() : StateMachine {
   language := self.language;
   entrypointState := self.entrypointState.map copyStateMachineState();
   fallbackState := self.fallbackState.map copyStateMachineState();
-  inputs += self.inputs->map copyStateMachineInput();
   variables += self.variables->map copyStateMachineVariable();
   states += self.states->map copyStateMachineState();
   transitions += self.transitions->map copyStateMachineTransition();
