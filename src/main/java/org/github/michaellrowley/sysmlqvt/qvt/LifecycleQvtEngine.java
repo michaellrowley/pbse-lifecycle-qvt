@@ -438,24 +438,6 @@ public final class LifecycleQvtEngine {
         set(machine, "activityId", "software-implementation");
         set(machine, "language", operation.property("language"));
 
-        for (String declaration :
-            lines(operation.property("inputParameters"))) {
-            String[] parts = declaration.split(":", -1);
-            if (parts.length != 2) {
-                throw new IllegalArgumentException(
-                    "Invalid state machine input: " + declaration
-                );
-            }
-            EObject input = pkg.getEFactoryInstance().create(
-                LifecycleEcoreMetamodel.classFor(
-                    pkg,
-                    "StateMachineInput"
-                )
-            );
-            set(input, "name", parts[0].trim());
-            set(input, "type", parts[1].trim());
-            list(machine, "inputs").add(input);
-        }
         Map<String, EObject> statesByName = new HashMap<>();
         for (String name : lines(operation.property("outputStates"))) {
             EObject state = pkg.getEFactoryInstance().create(

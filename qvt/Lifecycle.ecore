@@ -137,14 +137,9 @@
     <eSuperTypes href="#//LifecycleEntity"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="entrypointState" lowerBound="1" eType="#//StateMachineState"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="fallbackState" eType="#//StateMachineState"/>
-    <eStructuralFeatures xsi:type="ecore:EReference" name="inputs" upperBound="-1" eType="#//StateMachineInput" containment="true"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="variables" upperBound="-1" eType="#//StateMachineVariable" containment="true"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="states" upperBound="-1" eType="#//StateMachineState" containment="true"/>
     <eStructuralFeatures xsi:type="ecore:EReference" name="transitions" upperBound="-1" eType="#//StateMachineTransition" containment="true"/>
-  </eClassifiers>
-  <eClassifiers xsi:type="ecore:EClass" name="StateMachineInput">
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
-    <eStructuralFeatures xsi:type="ecore:EAttribute" name="type" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>
   </eClassifiers>
   <eClassifiers xsi:type="ecore:EClass" name="StateMachineState">
     <eStructuralFeatures xsi:type="ecore:EAttribute" name="name" eType="ecore:EDataType http://www.eclipse.org/emf/2002/Ecore#//EString"/>

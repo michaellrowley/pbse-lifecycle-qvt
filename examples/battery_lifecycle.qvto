@@ -135,14 +135,6 @@ mapping LifecycleWorkspace::deleteStateMachine(machineId : String)
   id := machineId;
 }
 
-mapping LifecycleWorkspace::newStateMachineInput(
-  inputId : String,
-  inputDataType : String
-) : StateMachineInput {
-  name := inputId;
-  type := inputDataType;
-}
-
 mapping LifecycleWorkspace::newStateMachineVariable(
   variableName : String,
   variableType : StateMachineValueType,
@@ -288,10 +280,6 @@ main() {
       holdState);
   var machine : StateMachine :=
     stateMachineOperation.entity.oclAsType(StateMachine);
-  machine.inputs += workspace.map newStateMachineInput(
-    'temperatureC', 'Real');
-  machine.inputs += workspace.map newStateMachineInput(
-    'sensorValid', 'Boolean');
   machine.variables += heatCycleCount;
   machine.variables += sensorFaultLatched;
   machine.states += safeOffState;
@@ -300,47 +288,47 @@ main() {
   machine.states += holdState;
   var sensorFaultAtStartup : StateMachineTransition :=
     workspace.map newStateMachineTransition(
-      safeOffState, safeOffState, 'not sensorValid');
+      safeOffState, safeOffState, 'not snapshot.sensorValid');
   sensorFaultAtStartup.assignments +=
     workspace.map newStateMachineAssignment(
       sensorFaultLatched, 'true');
   machine.transitions += sensorFaultAtStartup;
   var sensorRecovery : StateMachineTransition :=
     workspace.map newStateMachineTransition(
-      safeOffState, offState, 'sensorValid');
+      safeOffState, offState, 'snapshot.sensorValid');
   sensorRecovery.assignments +=
     workspace.map newStateMachineAssignment(
       sensorFaultLatched, 'false');
   machine.transitions += sensorRecovery;
   machine.transitions += workspace.map newStateMachineTransition(
-    safeOffState, heatState, 'temperatureC < 24.0');
+    safeOffState, heatState, 'snapshot.temperatureC < 24.0');
   machine.transitions += workspace.map newStateMachineTransition(
-    safeOffState, offState, 'temperatureC > 26.0');
+    safeOffState, offState, 'snapshot.temperatureC > 26.0');
   machine.transitions += workspace.map newStateMachineTransition(
     safeOffState, holdState,
-    'temperatureC >= 24.0 and temperatureC <= 26.0');
+    'snapshot.temperatureC >= 24.0 and snapshot.temperatureC <= 26.0');
   var sensorFaultWhileHeating : StateMachineTransition :=
     workspace.map newStateMachineTransition(
-      heatState, safeOffState, 'not sensorValid');
+      heatState, safeOffState, 'not snapshot.sensorValid');
   sensorFaultWhileHeating.assignments +=
     workspace.map newStateMachineAssignment(
       sensorFaultLatched, 'true');
   machine.transitions += sensorFaultWhileHeating;
   machine.transitions += workspace.map newStateMachineTransition(
-    heatState, offState, 'temperatureC > 26.0');
+    heatState, offState, 'snapshot.temperatureC > 26.0');
   machine.transitions += workspace.map newStateMachineTransition(
     heatState, holdState,
-    'temperatureC >= 24.0 and temperatureC <= 26.0');
+    'snapshot.temperatureC >= 24.0 and snapshot.temperatureC <= 26.0');
   var sensorFaultWhileOff : StateMachineTransition :=
     workspace.map newStateMachineTransition(
-      offState, safeOffState, 'not sensorValid');
+      offState, safeOffState, 'not snapshot.sensorValid');
   sensorFaultWhileOff.assignments +=
     workspace.map newStateMachineAssignment(
       sensorFaultLatched, 'true');
   machine.transitions += sensorFaultWhileOff;
   var offToHeat : StateMachineTransition :=
     workspace.map newStateMachineTransition(
-      offState, heatState, 'temperatureC < 24.0');
+      offState, heatState, 'snapshot.temperatureC < 24.0');
   offToHeat.assignments += workspace.map newStateMachineAssignment(
     heatCycleCount, 'heatCycleCount + 1.0');
   offToHeat.assignments += workspace.map newStateMachineAssignment(
@@ -348,24 +336,24 @@ main() {
   machine.transitions += offToHeat;
   machine.transitions += workspace.map newStateMachineTransition(
     offState, holdState,
-    'temperatureC >= 24.0 and temperatureC <= 26.0');
+    'snapshot.temperatureC >= 24.0 and snapshot.temperatureC <= 26.0');
   var sensorFaultWhileHolding : StateMachineTransition :=
     workspace.map newStateMachineTransition(
-      holdState, safeOffState, 'not sensorValid');
+      holdState, safeOffState, 'not snapshot.sensorValid');
   sensorFaultWhileHolding.assignments +=
     workspace.map newStateMachineAssignment(
       sensorFaultLatched, 'true');
   machine.transitions += sensorFaultWhileHolding;
   var holdToHeat : StateMachineTransition :=
     workspace.map newStateMachineTransition(
-      holdState, heatState, 'temperatureC < 24.0');
+      holdState, heatState, 'snapshot.temperatureC < 24.0');
   holdToHeat.assignments += workspace.map newStateMachineAssignment(
     heatCycleCount, 'heatCycleCount + 1.0');
   holdToHeat.assignments += workspace.map newStateMachineAssignment(
     sensorFaultLatched, 'false');
   machine.transitions += holdToHeat;
   machine.transitions += workspace.map newStateMachineTransition(
-    holdState, offState, 'temperatureC > 26.0');
+    holdState, offState, 'snapshot.temperatureC > 26.0');
   workspace.operations += stateMachineOperation;
 
   var buildTarget : LifecycleOperation :=

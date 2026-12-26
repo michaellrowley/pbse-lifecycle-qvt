@@ -321,14 +321,12 @@ class LifecycleScriptTest {
                     Map.of(
                         "language",
                         "c++20",
-                        "inputParameters",
-                        "value:Real",
                         "entrypointState",
                         "OFF",
                         "outputStates",
                         "OFF\nON",
                         "transitionRules",
-                        "OFF -> ON when value > 0"
+                        "OFF -> ON when true"
                     ),
                     operationIndex++
                 ));
@@ -645,13 +643,11 @@ create connection CONN-TEST
             new LifecycleScriptParser().parse("""
 script "State machine" {
 state_machine SM-TEST for BEH-TEST in c++20 {
-    input value : Real
-    input enabled : Boolean
     state READY
     state SAFE_OFF
     entrypoint SAFE_OFF
-    transition SAFE_OFF -> READY when enabled and value > 0.0
-    transition READY -> SAFE_OFF when not enabled
+    transition SAFE_OFF -> READY when snapshot.enabled and snapshot.value > 0.0
+    transition READY -> SAFE_OFF when not snapshot.enabled
 }
 }
 """);
@@ -662,10 +658,24 @@ state_machine SM-TEST for BEH-TEST in c++20 {
         assertTrue("IMPLEMENT_STATE_MACHINE".equals(operation.operator()));
         assertEquals("BEH-TEST", operation.property("behavior"));
         assertEquals("SAFE_OFF", operation.property("entrypointState"));
-        assertTrue("value:Real\nenabled:Boolean".equals(
-            operation.property("inputParameters")));
         assertTrue(operation.property("transitionRules")
-            .contains("SAFE_OFF -> READY when enabled and value > 0.0"));
+            .contains("SAFE_OFF -> READY when snapshot.enabled and snapshot.value > 0.0"));
+    }
+
+    @Test
+    void rejectsStateMachineInputDeclarations() {
+        LifecycleScript script = new LifecycleScriptParser().parse("""
+script "No machine input declarations" {
+state_machine SM-TEST for BEH-TEST in c++20 {
+    input temperatureC : Real
+    state OFF
+    entrypoint OFF
+    transition OFF -> OFF when snapshot.temperatureC >= 0.0
+}
+}
+""");
+        assertTrue(script.diagnostics().stream().anyMatch(diagnostic ->
+            diagnostic.contains("Unsupported state machine declaration: input")));
     }
 
     @Test
@@ -788,12 +798,10 @@ validate
                     "c++20",
                     "entrypointState",
                     "SAFE_OFF",
-                    "inputParameters",
-                    "value:Real",
                     "outputStates",
                     "READY\nSAFE_OFF",
                     "transitionRules",
-                    "SAFE_OFF -> READY when value > 0"
+                    "SAFE_OFF -> READY when true"
                 ),
                 1
             ),
@@ -827,8 +835,9 @@ validate
         LifecycleStore store =
             new LifecycleStore(tempDir.resolve("state-machine-variables"));
         EPackage pkg = LifecycleEcoreMetamodel.packageModel();
+        assertNull(pkg.getEClassifier("StateMachineInput"));
         EObject machine = createLifecycleObject(pkg, "StateMachine");
-        EObject input = createLifecycleObject(pkg, "StateMachineInput");
+        EObject requirement = createLifecycleObject(pkg, "Requirement");
         EObject total = createLifecycleObject(pkg, "StateMachineVariable");
         EObject enabled = createLifecycleObject(pkg, "StateMachineVariable");
         EObject idle = createLifecycleObject(pkg, "StateMachineState");
@@ -847,8 +856,13 @@ validate
         setLifecycleFeature(machine, "activityId", "software-implementation");
         setLifecycleFeature(machine, "language", "c++20");
         setLifecycleFeature(machine, "entrypointState", idle);
-        setLifecycleFeature(input, "name", "input");
-        setLifecycleFeature(input, "type", "Real");
+        setLifecycleFeature(requirement, "id", "REQ-SNAPSHOT-INPUT");
+        setLifecycleFeature(requirement, "kind", "REQUIREMENT");
+        setLifecycleFeature(
+            requirement,
+            "constraintVariables",
+            "input:Real,enabled:Boolean"
+        );
         setLifecycleFeature(total, "name", "total");
         setLifecycleFeature(
             total,
@@ -867,12 +881,16 @@ validate
         setLifecycleFeature(running, "name", "RUNNING");
         setLifecycleFeature(transition, "sourceState", idle);
         setLifecycleFeature(transition, "targetState", running);
-        setLifecycleFeature(transition, "guard", "enabled and input > total");
+        setLifecycleFeature(
+            transition,
+            "guard",
+            "snapshot.enabled and snapshot.input > total"
+        );
         setLifecycleFeature(increment, "variableRef", total);
-        setLifecycleFeature(increment, "value", "total + input");
+        setLifecycleFeature(increment, "value", "total + snapshot.input");
         setLifecycleFeature(disable, "variableRef", enabled);
         setLifecycleFeature(disable, "value", "false");
-        addLifecycleObject(machine, "inputs", input);
+        addLifecycleObject(store.workspace(), "entities", requirement);
         addLifecycleObject(machine, "variables", total);
         addLifecycleObject(machine, "variables", enabled);
         addLifecycleObject(machine, "states", idle);
@@ -945,7 +963,7 @@ validate
         assertEquals("Boolean", entityString(persistedEnabled, "type"));
         assertEquals("true", entityString(persistedEnabled, "initialValue"));
         assertEquals(
-            "enabled and input > total",
+            "snapshot.enabled and snapshot.input > total",
             entityString(persistedTransition, "guard")
         );
         assertEquals(2, persistedAssignments.size());
@@ -954,7 +972,7 @@ validate
             entityReference(persistedAssignments.get(0), "variableRef")
         );
         assertEquals(
-            "total + input",
+            "total + snapshot.input",
             entityString(persistedAssignments.get(0), "value")
         );
         assertSame(
@@ -2419,7 +2437,7 @@ validate
             artifact.eClass().getEStructuralFeature("entrypointRef")
         );
         assertEquals(4, eobjects(machine, "states").size());
-        assertEquals(2, eobjects(machine, "inputs").size());
+        assertNull(machine.eClass().getEStructuralFeature("inputs"));
         List<EObject> variables = eobjects(machine, "variables");
         assertEquals(2, variables.size());
         EObject heatCycleCount = variables.stream()
@@ -2969,9 +2987,10 @@ validate
                       name="Legacy state machine" status="active"
                       revision="1" initialState="OFF">
                     <inputParameters>value:Real</inputParameters>
+                    <inputs name="enabled" type="Boolean"/>
                     <outputStates>OFF</outputStates>
                     <outputStates>ON</outputStates>
-                    <transitionRules>OFF -&gt; ON when value &gt; 0.0</transitionRules>
+                    <transitionRules>OFF -&gt; ON when value &gt; 0.0 and enabled</transitionRules>
                   </entities>
                   <operations xsi:type="lifecycle:LifecycleOperation"
                       operator="CREATE" kind="STAKEHOLDER_NEED"
@@ -3019,10 +3038,12 @@ validate
         EObject entrypointState =
             entityReference(machine, "entrypointState");
         assertEquals("OFF", entityString(entrypointState, "name"));
-        EObject input = eobjects(machine, "inputs").get(0);
-        assertEquals("value", entityString(input, "name"));
-        assertEquals("Real", entityString(input, "type"));
+        assertNull(machine.eClass().getEStructuralFeature("inputs"));
         EObject transition = eobjects(machine, "transitions").get(0);
+        assertEquals(
+            "snapshot.value > 0.0 and snapshot.enabled",
+            entityString(transition, "guard")
+        );
         assertSame(
             entrypointState,
             entityReference(transition, "sourceState")
@@ -3101,6 +3122,20 @@ validate
     void generatedCppAndSysmlAreToolchainValid() throws Exception {
         Path workspace = tempDir.resolve("generated-output");
         LifecycleStore store = new LifecycleStore(workspace);
+        LifecycleOperation requirement = new LifecycleOperation(
+            "CREATE",
+            "REQUIREMENT",
+            "REQ-CPP-TEMPLATE-VALID",
+            null,
+            "Heater snapshot fields",
+            java.util.Map.of(
+                "constraint_variables",
+                "temperatureC:Real,sensorValid:Boolean",
+                "constraint",
+                "temperatureC >= 20.0 and temperatureC <= 30.0"
+            ),
+            1
+        );
         LifecycleOperation implement =
             new LifecycleOperation(
                 "IMPLEMENT_STATE_MACHINE",
@@ -3111,21 +3146,19 @@ validate
                 java.util.Map.of(
                     "language", "c++20",
                     "entrypointState", "HOLD",
-                    "inputParameters",
-                        "temperatureC:Real\nsensorValid:Boolean",
                     "outputStates",
                         "SAFE_OFF\nHEAT\nOFF\nHOLD",
                     "transitionRules",
-                        "HOLD -> SAFE_OFF when not sensorValid\n"
-                            + "HOLD -> HEAT when temperatureC < 24.0\n"
-                            + "HOLD -> OFF when temperatureC > 26.0"
+                        "HOLD -> SAFE_OFF when not snapshot.sensorValid\n"
+                            + "HOLD -> HEAT when snapshot.temperatureC < 24.0\n"
+                            + "HOLD -> OFF when snapshot.temperatureC > 26.0"
                 ),
                 1
             );
         LifecycleQvtEngine.Result result =
             new LifecycleQvtEngine().execute(
                 store,
-                List.of(implement)
+                List.of(requirement, implement)
             );
         assertTrue(result.successful(), result.diagnostic());
 
@@ -3369,10 +3402,9 @@ int main() {
             java.util.Map.of(
                 "language", "c++20",
                 "entrypointState", "OFF",
-                "inputParameters", "value:Real",
                 "outputStates", "OFF\nON",
                 "transitionRules",
-                    "OFF -> ON when value); return 1; //"
+                    "OFF -> ON when true); return 1; //"
             ),
             1
         );

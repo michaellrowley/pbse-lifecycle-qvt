@@ -235,7 +235,6 @@ public final class LifecycleScriptParser {
         Map<String, String> properties = new LinkedHashMap<>();
         properties.put("behavior", behavior);
         properties.put("language", language);
-        List<String> inputs = new ArrayList<>();
         List<String> states = new ArrayList<>();
         List<String> transitions = new ArrayList<>();
         int end = startLine + 1;
@@ -245,16 +244,6 @@ public final class LifecycleScriptParser {
                 break;
             }
             if (bodyLine.isEmpty() || bodyLine.startsWith("//")) {
-                continue;
-            }
-            if (bodyLine.startsWith("input ")) {
-                String declaration = bodyLine.substring("input ".length());
-                if (!declaration.matches("[A-Za-z_][A-Za-z_0-9]*\\s*:\\s*(Real|Boolean)")) {
-                    diagnostics.add("Line " + (end + 1)
-                        + ": input syntax is input name : Real|Boolean");
-                } else {
-                    inputs.add(declaration.replaceAll("\\s*:\\s*", ":"));
-                }
                 continue;
             }
             if (bodyLine.startsWith("state ")) {
@@ -283,18 +272,11 @@ public final class LifecycleScriptParser {
             diagnostics.add("Line " + (end + 1)
                 + ": Unsupported state machine declaration: " + bodyLine);
         }
-        if (!inputs.isEmpty()) {
-            properties.put("inputParameters", String.join("\n", inputs));
-        }
         if (!states.isEmpty()) {
             properties.put("outputStates", String.join("\n", states));
         }
         if (!transitions.isEmpty()) {
             properties.put("transitionRules", String.join("\n", transitions));
-        }
-        if (inputs.isEmpty()) {
-            diagnostics.add("Line " + (startLine + 1)
-                + ": state machine requires at least one input");
         }
         if (states.isEmpty()) {
             diagnostics.add("Line " + (startLine + 1)

@@ -10,25 +10,23 @@
   <entities xsi:type="lifecycle:Requirement" id="REQ-SENSOR-FAULT" kind="REQUIREMENT" activityId="system-requirements" name="Sensor fault safe-off" status="active" revision="1" conopsRef="//@entities.3" stakeholderNeedRefs="//@entities.2" domainRef="//@entities.4" subsystemRefs="//@entities.5" statement="Enter safe-off when a temperature sensor fault is detected." constraintExpression="not sensorValid implies heaterCommand == &quot;SAFE_OFF&quot;" constraintVariables="sensorValid:Boolean,heaterCommand:String"/>
   <entities id="BEH-HEATER-CONTROL" kind="BEHAVIOR" activityId="subsystem-detailed-design" name="Heater state behavior" status="active" revision="1" subsystemRefs="//@entities.5" requirementRef="//@entities.6"/>
   <entities xsi:type="lifecycle:StateMachine" id="SM-GEN-HEATER-COMMAND" kind="CPP_IMPLEMENTATION" activityId="software-implementation" status="active" revision="1" behaviorRef="//@entities.8" language="c++20" entrypointState="//@entities.9/@states.3">
-    <inputs name="temperatureC" type="Real"/>
-    <inputs name="sensorValid" type="Boolean"/>
     <states name="SAFE_OFF"/>
     <states name="HEAT"/>
     <states name="OFF"/>
     <states name="HOLD"/>
-    <transitions sourceState="//@entities.9/@states.0" targetState="//@entities.9/@states.0" guard="not sensorValid"/>
-    <transitions sourceState="//@entities.9/@states.0" targetState="//@entities.9/@states.1" guard="temperatureC &lt; 24.0"/>
-    <transitions sourceState="//@entities.9/@states.0" targetState="//@entities.9/@states.2" guard="temperatureC > 26.0"/>
-    <transitions sourceState="//@entities.9/@states.0" targetState="//@entities.9/@states.3" guard="temperatureC >= 24.0 and temperatureC &lt;= 26.0"/>
-    <transitions sourceState="//@entities.9/@states.1" targetState="//@entities.9/@states.0" guard="not sensorValid"/>
-    <transitions sourceState="//@entities.9/@states.1" targetState="//@entities.9/@states.2" guard="temperatureC > 26.0"/>
-    <transitions sourceState="//@entities.9/@states.1" targetState="//@entities.9/@states.3" guard="temperatureC >= 24.0 and temperatureC &lt;= 26.0"/>
-    <transitions sourceState="//@entities.9/@states.2" targetState="//@entities.9/@states.0" guard="not sensorValid"/>
-    <transitions sourceState="//@entities.9/@states.2" targetState="//@entities.9/@states.1" guard="temperatureC &lt; 24.0"/>
-    <transitions sourceState="//@entities.9/@states.2" targetState="//@entities.9/@states.3" guard="temperatureC >= 24.0 and temperatureC &lt;= 26.0"/>
-    <transitions sourceState="//@entities.9/@states.3" targetState="//@entities.9/@states.0" guard="not sensorValid"/>
-    <transitions sourceState="//@entities.9/@states.3" targetState="//@entities.9/@states.1" guard="temperatureC &lt; 24.0"/>
-    <transitions sourceState="//@entities.9/@states.3" targetState="//@entities.9/@states.2" guard="temperatureC > 26.0"/>
+    <transitions sourceState="//@entities.9/@states.0" targetState="//@entities.9/@states.0" guard="not snapshot.sensorValid"/>
+    <transitions sourceState="//@entities.9/@states.0" targetState="//@entities.9/@states.1" guard="snapshot.temperatureC &lt; 24.0"/>
+    <transitions sourceState="//@entities.9/@states.0" targetState="//@entities.9/@states.2" guard="snapshot.temperatureC > 26.0"/>
+    <transitions sourceState="//@entities.9/@states.0" targetState="//@entities.9/@states.3" guard="snapshot.temperatureC >= 24.0 and snapshot.temperatureC &lt;= 26.0"/>
+    <transitions sourceState="//@entities.9/@states.1" targetState="//@entities.9/@states.0" guard="not snapshot.sensorValid"/>
+    <transitions sourceState="//@entities.9/@states.1" targetState="//@entities.9/@states.2" guard="snapshot.temperatureC > 26.0"/>
+    <transitions sourceState="//@entities.9/@states.1" targetState="//@entities.9/@states.3" guard="snapshot.temperatureC >= 24.0 and snapshot.temperatureC &lt;= 26.0"/>
+    <transitions sourceState="//@entities.9/@states.2" targetState="//@entities.9/@states.0" guard="not snapshot.sensorValid"/>
+    <transitions sourceState="//@entities.9/@states.2" targetState="//@entities.9/@states.1" guard="snapshot.temperatureC &lt; 24.0"/>
+    <transitions sourceState="//@entities.9/@states.2" targetState="//@entities.9/@states.3" guard="snapshot.temperatureC >= 24.0 and snapshot.temperatureC &lt;= 26.0"/>
+    <transitions sourceState="//@entities.9/@states.3" targetState="//@entities.9/@states.0" guard="not snapshot.sensorValid"/>
+    <transitions sourceState="//@entities.9/@states.3" targetState="//@entities.9/@states.1" guard="snapshot.temperatureC &lt; 24.0"/>
+    <transitions sourceState="//@entities.9/@states.3" targetState="//@entities.9/@states.2" guard="snapshot.temperatureC > 26.0"/>
   </entities>
   <entities id="BUILD-BMS-THERMAL" kind="BUILD_TARGET" activityId="software-implementation" name="Battery Thermal C++20 Build" status="active" revision="1" cppImplementationRef="//@entities.9"/>
   <entities id="TS-BMS-THERMAL" kind="TEST_SUITE" activityId="component-verification" name="Battery Thermal Component Tests" status="active" revision="1" requirementRef="//@entities.6" cppImplementationRef="//@entities.9"/>
