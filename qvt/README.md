@@ -14,6 +14,15 @@ and its SysML/C++ assumptions live under `examples/reference-generator/`;
 consumers can supply a different `LifecycleArtifactGenerator` provider
 without changing these QVT transformations.
 
+## State-machine variable types
+
+`Lifecycle.ecore` defines `Real`, `Boolean`, `Index`, and `Tensor` as the
+state-machine variable types carried through lifecycle XMI. `Index` is an
+integer-valued scalar for positions and counters. `Tensor` denotes an
+array-valued state-machine value; its element type and shape are defined by
+the consuming tool. This metamodel preserves those declarations without
+prescribing a target runtime's tensor representation or expression support.
+
 ## QVT-R
 
 Stage-specific relation files declare lifecycle trace assertions:
