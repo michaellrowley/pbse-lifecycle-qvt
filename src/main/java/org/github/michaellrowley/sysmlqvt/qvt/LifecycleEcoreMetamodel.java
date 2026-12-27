@@ -103,7 +103,9 @@ public final class LifecycleEcoreMetamodel {
             pkg,
             "StateMachineValueType",
             "Real",
-            "Boolean"
+            "Boolean",
+            "Index",
+            "Tensor"
         );
 
         requirement.getESuperTypes().add(entity);
