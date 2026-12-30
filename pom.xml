@@ -5,7 +5,9 @@
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>org.github.michaellrowley</groupId>
-  <artifactId>sysml-v2-qvt-continuity</artifactId>
+  <artifactId>pbse-lifecycle-qvt</artifactId>
+  <name>PBSE Lifecycle QVT</name>
+  <description>Lifecycle model and QVT transformations for pattern-based systems engineering</description>
   <version>1.0.0-SNAPSHOT</version>
 
   <properties>
@@ -230,9 +232,9 @@
             <configuration>
               <classifier>reference-generator</classifier>
               <includes>
-                <include>org/github/michaellrowley/sysmlqvt/qvt/ReferenceArtifactGenerator*.class</include>
-                <include>org/github/michaellrowley/sysmlqvt/qvt/CppStateMachineEmitter*.class</include>
-                <include>META-INF/services/org.github.michaellrowley.sysmlqvt.qvt.LifecycleArtifactGenerator</include>
+                <include>org/github/michaellrowley/pbse/qvt/ReferenceArtifactGenerator*.class</include>
+                <include>org/github/michaellrowley/pbse/qvt/CppStateMachineEmitter*.class</include>
+                <include>META-INF/services/org.github.michaellrowley.pbse.qvt.LifecycleArtifactGenerator</include>
                 <include>templates/sysml/**</include>
               </includes>
             </configuration>
@@ -253,11 +255,11 @@
               <createDependencyReducedPom>false</createDependencyReducedPom>
               <filters>
                 <filter>
-                  <artifact>org.github.michaellrowley:sysml-v2-qvt-continuity</artifact>
+                  <artifact>org.github.michaellrowley:pbse-lifecycle-qvt</artifact>
                   <excludes>
-                    <exclude>org/github/michaellrowley/sysmlqvt/qvt/ReferenceArtifactGenerator*.class</exclude>
-                    <exclude>org/github/michaellrowley/sysmlqvt/qvt/CppStateMachineEmitter*.class</exclude>
-                    <exclude>META-INF/services/org.github.michaellrowley.sysmlqvt.qvt.LifecycleArtifactGenerator</exclude>
+                    <exclude>org/github/michaellrowley/pbse/qvt/ReferenceArtifactGenerator*.class</exclude>
+                    <exclude>org/github/michaellrowley/pbse/qvt/CppStateMachineEmitter*.class</exclude>
+                    <exclude>META-INF/services/org.github.michaellrowley.pbse.qvt.LifecycleArtifactGenerator</exclude>
                     <exclude>templates/sysml/**</exclude>
                   </excludes>
                 </filter>
@@ -272,7 +274,7 @@
               </filters>
               <transformers>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                  <mainClass>org.github.michaellrowley.sysmlqvt.Main</mainClass>
+                  <mainClass>org.github.michaellrowley.pbse.Main</mainClass>
                 </transformer>
               </transformers>
             </configuration>

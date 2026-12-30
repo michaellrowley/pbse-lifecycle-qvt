@@ -1,13 +1,13 @@
-# Reference artifact generator
+# Optional PBSE lifecycle artifact generator
 
 This directory contains one consumer-owned implementation of
-`LifecycleArtifactGenerator`. It demonstrates how to map the lifecycle Ecore
-model to a particular SysML v2 output and C++20 state-machine implementation.
-Neither output format nor these generation rules are required by the QVT
-lifecycle contract.
+`LifecycleArtifactGenerator`. It demonstrates how a PBSE lifecycle model can
+map to a particular SysML v2 output and C++20 state-machine implementation.
+Neither output format nor these generation rules are required by the shared
+QVT lifecycle contract.
 
 The provider is registered through
-`META-INF/services/org.github.michaellrowley.sysmlqvt.qvt.LifecycleArtifactGenerator`.
+`META-INF/services/org.github.michaellrowley.pbse.qvt.LifecycleArtifactGenerator`.
 The Java reference runner discovers providers with `ServiceLoader`. Consumers
 can replace this provider or register additional ones to target another SysML
 metamodel, implementation language, or toolchain. With no provider installed,

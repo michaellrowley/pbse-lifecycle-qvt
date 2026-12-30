@@ -1,4 +1,9 @@
-# Lifecycle QVT sources
+# PBSE lifecycle QVT sources
+
+These transformations provide the shared lifecycle contract used by
+pattern-based systems engineering (PBSE) workflows. They model lifecycle
+operations and traceability independently of any one consumer's target
+metamodel or artifact generator.
 
 ## QVT-O
 
