@@ -12,7 +12,7 @@ RUN scripts/download-qvt-libs.sh && mvn test package
 FROM eclipse-temurin:17-jre
 
 WORKDIR /app
-COPY --from=build /workspace/target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar /app/app.jar
+COPY --from=build /workspace/target/pbse-lifecycle-qvt-1.0.0-SNAPSHOT.jar /app/app.jar
 COPY --from=build /workspace/examples /app/examples
 COPY --from=build /workspace/qvt /app/qvt
 

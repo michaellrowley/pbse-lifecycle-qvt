@@ -1,10 +1,13 @@
-# SysML v2 lifecycle QVT
+# Pattern-Based Systems Engineering Lifecycle
 
-This repository defines a lifecycle model and QVT transformations for recording
-and checking lifecycle relationships. It does **not** prescribe how a consumer
-must generate SysML v2, C++, or other implementation artifacts. The included
-Java runner and example generator demonstrate one way to use the model; they
-are replaceable reference implementations.
+This repository supports pattern-based systems engineering (PBSE) with a
+shared lifecycle model and QVT transformations for lifecycle operations and
+traceability. Domain-specific patterns can build on that contract.
+
+The core does **not** prescribe target artifact generation. The included Java
+runner and battery example demonstrate one optional consumer that generates
+SysML v2 and C++ artifacts; consumers can choose a different metamodel,
+language, or toolchain.
 
 ## What belongs where
 
@@ -23,12 +26,22 @@ are replaceable reference implementations.
   `LifecycleArtifactGenerator` extension point. Providers are discovered with
   Java `ServiceLoader`. Without a provider, the runner persists the lifecycle
   model without generating derived artifacts.
+- **`docs/pbse-lifecycle-qvt.md` — detailed lifecycle behavior.** It describes
+  the QVT-O operations, QVT-R traceability checks, and example workflows.
+
+## How this supports PBSE
+
+The lifecycle model gives reusable engineering patterns common types and
+relationships to work with across project stages. QVT-O applies lifecycle
+updates, and QVT-R checks traceability across those stages. The battery
+example demonstrates one workflow over that shared contract; the optional
+generator shows one way a consumer can turn lifecycle data into artifacts.
 
 Consumers can use a different SysML v2 metamodel, target language, or
 toolchain by supplying their own generator provider; lifecycle transformations
 do not need to change for those choices.
 
-## Lifecycle operator flow
+## PBSE lifecycle workflow
 
 This example shows typical lifecycle activities and their division between
 authoring, lifecycle updates, and traceability checks. The roles and order are
@@ -73,7 +86,7 @@ Build and run the battery example with the optional reference generator:
 scripts/build.sh
 scripts/run-battery.sh
 
-java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar relations \
+java -jar target/pbse-lifecycle-qvt-1.0.0-SNAPSHOT.jar relations \
   --workspace target/qvto-battery-live
 ```
 
@@ -81,7 +94,7 @@ The reference generator is packaged separately from the core runner. To run
 the authoring example without artifact generation, invoke the core jar alone:
 
 ```bash
-java -jar target/sysml-v2-qvt-continuity-1.0.0-SNAPSHOT.jar qvto \
+java -jar target/pbse-lifecycle-qvt-1.0.0-SNAPSHOT.jar qvto \
   --input examples/battery_lifecycle.qvto \
   --workspace target/lifecycle-model-only
 ```
